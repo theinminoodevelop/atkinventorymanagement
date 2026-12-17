@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATK Inventory Management System</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- SheetJS for Excel Import / Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- JsBarcode for A4 / Thermal Barcode Label Generation -->
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <!-- Html5-QRCode for Mobile Camera Barcode Scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+
+  <!-- LOGIN SCREEN -->
+  <div id="login-screen" class="login-wrapper">
+    <div class="login-card">
+      <div class="brand-badge">ATK CLOUD INVENTORY</div>
+      <h2>System Login</h2>
+      <p class="sub-text">Aung Thu Kha (ASIA) Co., Ltd.</p>
+      
+      <form id="login-form">
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="login-username" placeholder="Enter Username (e.g. admin)" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="login-password" placeholder="Enter Password" autocomplete="current-password" required />
+        </div>
+        <div id="login-error" class="error-msg hidden"></div>
+        <button type="submit" id="login-submit-btn" class="btn btn-primary btn-full">Login to System</button>
+      </form>
+      <div class="login-hint">
+        <small>Default Admin: <b>admin</b> / <b>1234</b> | Stock Taker: <b>taker1</b> / <b>1111</b></small>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION -->
+  <div id="app-screen" class="hidden">
+    <!-- Top Navbar -->
+    <header class="topbar no-print">
+      <div class="topbar-left">
+        <span class="logo-text">🏍️ ATK Inventory</span>
+        <span id="role-badge" class="badge">Finance</span>
+      </div>
+      <div class="topbar-right">
+        <span id="sync-status" class="sync-ok">● Connected</span>
+        <button id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav id="main-nav-tabs" class="nav-tabs no-print">
+      <button class="tab-btn active ho-only-tab" data-tab="tab-purchase">1. Purchase & Stock Master</button>
+      <button class="tab-btn ho-only-tab" data-tab="tab-stock">2. Live Stock List</button>
+      <button class="tab-btn ho-only-tab" data-tab="tab-transfer">3. Stock Transfer (Any-to-Any)</button>
+      <button class="tab-btn" data-tab="tab-sales">4. Sales & Approval <span id="pending-badge" class="nav-pill hidden">0</span></button>
+      <button class="tab-btn ho-only-tab" data-tab="tab-barcode">5. Barcode Print & Stock Count</button>
+      <button class="tab-btn finance-only" data-tab="tab-users">6. User Management</button>
+    </nav>
+
+    <main class="container no-print">
+      <!-- REJECTED / ERROR NOTIFICATION BOX -->
+      <div id="rejected-box" class="rejected-box hidden">
+        <div class="rejected-header">
+          <strong>⚠️ Rejected Entries / Validation Alert</strong>
+          <button id="close-rejected" class="btn-close">✕</button>
+        </div>
+        <ul id="rejected-list"></ul>
+      </div>
+
+      <!-- TAB 1: PURCHASE & STOCK MASTER -->
+      <section id="tab-purchase" class="tab-content active">
+        <div class="section-header">
+          <div>
+            <h3>Purchase Entry & Stock Master Setup</h3>
+            <p class="muted">New purchases & branch returns enter <b>HO Warehouse</b> stock (Sold items can be re-stocked using original Code/Engine/Frame).</p>
+          </div>
+          <div class="excel-actions">
+            <button id="btn-download-template" class="btn btn-secondary">📄 Download Template</button>
+            <label for="excel-import-input" class="btn btn-success">📥 Import Excel</label>
+            <input type="file" id="excel-import-input" accept=".xlsx, .xls, .csv" class="hidden" />
+            <button id="btn-export-purchase" class="btn btn-primary">📤 Export Excel</button>
+          </div>
+        </div>
+
+        <!-- Purchase Entry Form -->
+        <div id="purchase-form-card" class="card">
+          <h4>Add New Purchase / Branch Re-Stock (To HO Warehouse)</h4>
+          <form id="purchase-form" class="grid-form">
+            <div class="form-group">
+              <label>Date (DD/MM/YY) *</label>
+              <input type="date" id="arrival-date" required />
+            </div>
+            <div class="form-group">
+              <label>Item Code (9 Chars Exact) *</label>
+              <input type="text" id="item-code" maxlength="9" placeholder="e.g. ATK-26001" required />
+              <small id="code-counter" class="char-hint">0 / 9 characters</small>
+            </div>
+            <div class="form-group">
+              <label>Group *</label>
+              <input type="text" id="item-group" placeholder="e.g. Honda, Yamaha, Kenbo" required />
+            </div>
+            <div class="form-group">
+              <label>Model *</label>
+              <input type="text" id="item-model" placeholder="e.g. Wave 110i" required />
+            </div>
+            <div class="form-group">
+              <label>Engine No *</label>
+              <input type="text" id="engine-no" placeholder="Unique Engine No" required />
+            </div>
+            <div class="form-group">
+              <label>Frame No *</label>
+              <input type="text" id="frame-no" placeholder="Unique Frame No" required />
+            </div>
+            <div class="form-group">
+              <label>Color *</label>
+              <input type="text" id="item-color" placeholder="e.g. Red/Black" required />
+            </div>
+            <div class="form-group">
+              <label>License No</label>
+              <input type="text" id="license-no" placeholder="e.g. 56W/12345 (Optional)" />
+            </div>
+            <div class="form-group">
+              <label>Township</label>
+              <input type="text" id="township" placeholder="e.g. Bago, Kyaukse" />
+            </div>
+            <div class="form-group finance-only">
+              <label>Purchase Price (MMK)</label>
+              <input type="number" id="purchase-price" min="0" step="1" value="0" placeholder="0 (Zero allowed)" />
+            </div>
+            <div class="form-group">
+              <label>Supplier Note</label>
+              <input type="text" id="supplier-note" placeholder="Optional note" />
+            </div>
+            <div class="form-actions full-span">
+              <button type="submit" class="btn btn-primary">＋ Save to HO Warehouse</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Master Table -->
+        <div class="card">
+          <div class="table-toolbar">
+            <h4>Master Stock & Purchase Records (<span id="master-count">0</span>)</h4>
+            <input type="text" id="search-master" class="search-input" placeholder="Search Code, Model, Engine, Frame, License, Township..." />
+          </div>
+          <div class="table-responsive">
+            <table id="master-table">
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Date</th>
+                  <th>Item Code</th>
+                  <th>Group</th>
+                  <th>Model</th>
+                  <th>Engine No</th>
+                  <th>Frame No</th>
+                  <th>Color</th>
+                  <th>License No</th>
+                  <th>Township</th>
+                  <th class="finance-col">Purchase Price</th>
+                  <th>Supplier Note</th>
+                  <th>Location</th>
+                  <th>Status</th>
+                  <th class="finance-col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="master-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LOCATION-WISE STOCK SUMMARY -->
+      <section id="tab-stock" class="tab-content hidden">
+        <div id="dynamic-stat-cards" class="summary-cards"></div>
+
+        <div class="card">
+          <div class="table-toolbar">
+            <h4>Available Stock by Location</h4>
+            <div class="toolbar-right">
+              <select id="filter-location" class="search-input">
+                <option value="ALL">All Locations</option>
+              </select>
+              <button id="btn-export-stock" class="btn btn-primary btn-sm">📤 Export Stock</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Location</th>
+                  <th>Date</th>
+                  <th>Item Code</th>
+                  <th>Group</th>
+                  <th>Model</th>
+                  <th>Engine No</th>
+                  <th>Frame No</th>
+                  <th>Color</th>
+                  <th>License No</th>
+                  <th>Township</th>
+                </tr>
+              </thead>
+              <tbody id="stock-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ANY-TO-ANY STOCK TRANSFER -->
+      <section id="tab-transfer" class="tab-content hidden">
+        <div class="section-header">
+          <div>
+            <h3>Stock Transfer (Any Location ↔ Any Location)</h3>
+            <p class="muted">Managed by HO Warehouse & Finance. Auto-detects current location.</p>
+          </div>
+          <div class="excel-actions">
+            <button id="btn-dl-transfer-tpl" class="btn btn-secondary">📄 Download Template</button>
+            <label for="transfer-import-input" class="btn btn-success">📥 Import Transfer Excel</label>
+            <input type="file" id="transfer-import-input" accept=".xlsx, .xls, .csv" class="hidden" />
+            <button id="btn-export-transfer" class="btn btn-primary">📤 Export Transfer History</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Build Batch Transfer (HO Warehouse ↔ Showroom ↔ U Myo Store / Other)</h4>
+          <div class="grid-form">
+            <div class="form-group">
+              <label>Transfer Date (DD/MM/YY) *</label>
+              <input type="date" id="transfer-date" required />
+            </div>
+            <div class="form-group">
+              <label>Destination Location (To) *</label>
+              <select id="transfer-to-location">
+                <option value="Showroom">Showroom</option>
+                <option value="HO Warehouse">HO Warehouse</option>
+                <option value="U Myo Store">U Myo Store</option>
+                <option value="OTHER">+ Other Location (Type Custom Name)</option>
+              </select>
+            </div>
+            <div class="form-group hidden" id="custom-location-group">
+              <label>Custom Location Name *</label>
+              <input type="text" id="custom-location-name" placeholder="e.g. Bago-2, Pauktaw" />
+            </div>
+            <div class="form-group">
+              <label>Transfer Note / Driver</label>
+              <input type="text" id="transfer-note" placeholder="Optional note" />
+            </div>
+            <div class="form-group">
+              <label>Scan / Type Item Code (9 Chars) *</label>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" id="transfer-code-input" list="all-available-list" placeholder="Type or Scan Item Code..." maxlength="9" />
+                <button type="button" id="btn-add-transfer-cart" class="btn btn-secondary">＋ Add</button>
+              </div>
+              <datalist id="all-available-list"></datalist>
+              <small id="transfer-item-preview" class="char-hint">Type/Scan any Available Item Code (press Enter or Add)</small>
+            </div>
+          </div>
+
+          <div id="transfer-cart-box" class="cart-box hidden">
+            <div class="table-toolbar" style="margin-top: 14px;">
+              <h5>📋 Ready to Transfer List (<span id="cart-count">0</span> bikes)</h5>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" id="btn-clear-cart" class="btn btn-secondary btn-sm">Clear List</button>
+                <button type="button" id="btn-confirm-all-transfers" class="btn btn-primary">🚚 Confirm All Transfers</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Item Code</th>
+                    <th>Model</th>
+                    <th>Color</th>
+                    <th>Engine No</th>
+                    <th>From (Current)</th>
+                    <th>To (Destination)</th>
+                    <th>Remove</th>
+                  </tr>
+                </thead>
+                <tbody id="transfer-cart-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-toolbar">
+            <h4>Transfer History (<span id="transfer-count">0</span>)</h4>
+            <input type="text" id="search-transfer" class="search-input" placeholder="Search Code, Model, Engine, Frame, From, To..." />
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Transfer Date</th>
+                  <th>Item Code</th>
+                  <th>Group</th>
+                  <th>Model</th>
+                  <th>Color</th>
+                  <th>Engine No</th>
+                  <th>Frame No</th>
+                  <th>From</th>
+                  <th>To Location</th>
+                  <th>Note</th>
+                  <th>By</th>
+                </tr>
+              </thead>
+              <tbody id="transfer-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SALES & APPROVAL WORKFLOW -->
+      <section id="tab-sales" class="tab-content hidden">
+        <div class="section-header">
+          <div>
+            <h3>Sales & Finance Approval</h3>
+            <p class="muted"><b>HO Warehouse</b> sales approve immediately. <b>Showroom / Branch</b> sales wait for <b>Finance Approval</b> before deducting stock.</p>
+          </div>
+          <div class="excel-actions ho-only-excel">
+            <button id="btn-dl-sale-tpl" class="btn btn-secondary">📄 Download Template</button>
+            <label for="sale-import-input" class="btn btn-success">📥 Import Sale Excel</label>
+            <input type="file" id="sale-import-input" accept=".xlsx, .xls, .csv" class="hidden" />
+            <button id="btn-export-sales" class="btn btn-primary">📤 Export Sales Excel</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Record Motorcycle Sale</h4>
+          <form id="sale-form" class="grid-form">
+            <div class="form-group">
+              <label>Sale Date (DD/MM/YY) *</label>
+              <input type="date" id="sale-date" required />
+            </div>
+            <div class="form-group">
+              <label>Item Code (9 Chars Exact) *</label>
+              <input type="text" id="sale-code-input" list="sale-available-list" placeholder="Type or select Item Code..." maxlength="9" required />
+              <datalist id="sale-available-list"></datalist>
+              <small id="sale-item-preview" class="char-hint">Select an Available Item Code</small>
+            </div>
+            <div class="form-group">
+              <label>Customer / Branch Buyer Name *</label>
+              <input type="text" id="sale-customer" placeholder="Customer or Branch Name" required />
+            </div>
+            <div class="form-group">
+              <label>Customer Phone</label>
+              <input type="text" id="sale-phone" placeholder="09-xxxxxxxxx" />
+            </div>
+            <div class="form-group">
+              <label>Payment Type *</label>
+              <select id="sale-payment-type" required>
+                <option value="Cash">Cash</option>
+                <option value="Credit">Credit</option>
+                <option value="Installment">Installment</option>
+                <option value="Branch">Branch</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Sale Price (MMK)</label>
+              <input type="number" id="sale-price" min="0" step="1" value="0" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label>Commission / Discount (MMK)</label>
+              <input type="number" id="sale-commission" min="0" step="1" value="0" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label>Sale Note</label>
+              <input type="text" id="sale-note" placeholder="Optional note" />
+            </div>
+            <div class="form-actions full-span">
+              <button type="submit" class="btn btn-primary btn-mobile-full">💰 Submit Sale Entry</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="table-toolbar">
+            <h4>Sales Records & Approval Status (<span id="sales-count">0</span>)</h4>
+            <div class="toolbar-right">
+              <select id="filter-sale-status" class="search-input" style="width: 180px;">
+                <option value="ALL">All Status</option>
+                <option value="Pending Approval">Pending Approval</option>
+                <option value="Approved">Approved (Sold)</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+              <input type="text" id="search-sales" class="search-input" placeholder="Search Code, Model, Customer, Payment..." />
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Sale Date</th>
+                  <th>Item Code</th>
+                  <th>Model</th>
+                  <th>Color</th>
+                  <th>Engine No</th>
+                  <th>Location</th>
+                  <th>Customer / Buyer</th>
+                  <th>Payment</th>
+                  <th>Sale Price</th>
+                  <th>Commission</th>
+                  <th>Net Sale</th>
+                  <th>Approval Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: BARCODE LABEL PRINT & PDA/PHONE STOCK COUNT -->
+      <section id="tab-barcode" class="tab-content hidden">
+        <div id="barcode-mode-header" class="section-header">
+          <div>
+            <h3>Barcode Label Print & Physical Stock Count</h3>
+            <p class="muted">Print Barcode Labels or scan physical stock using Handheld PDA / Phone Camera.</p>
+          </div>
+          <div class="excel-actions">
+            <button id="btn-mode-print" class="btn btn-primary">🖨️ 1. Barcode Label Print</button>
+            <button id="btn-mode-count" class="btn btn-secondary">📱 2. PDA / Phone Stock Count</button>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW A: BARCODE PRINT LAYOUT -->
+        <div id="barcode-print-view" class="card">
+          <div class="bc-top-grid">
+            <div class="form-group">
+              <label>Print Layout ရွေးချယ်ရန်</label>
+              <select id="bc-layout-mode">
+                <option value="A4">A4 Paper Layout (Grid Labels)</option>
+                <option value="THERMAL">Thermal Sticker Printer (Single Label)</option>
+              </select>
+            </div>
+            <div class="form-group bc-picker-wrap">
+              <label>Item Name သို့မဟုတ် Item Code နှိပ်၍ ရွေးချယ်ပါ</label>
+              <input
+                type="text"
+                id="bc-item-search-input"
+                placeholder="Click here to select or search Item Code / Item Name..."
+                autocomplete="off"
+              />
+              <div id="bc-item-dropdown" class="bc-dropdown-list hidden"></div>
+            </div>
+          </div>
+
+          <div class="bc-fields-box">
+            <div class="bc-fields-title">Label ပေါ်တွင် ထည့်သွင်းပြသလိုသော အချက်အလက်များ ရွေးချယ်ရန် (Tick လုပ်ပါ):</div>
+            <div class="bc-checkbox-row">
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-code" checked /> Item Code</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-name" checked /> Item Name</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-engine" checked /> Engine Number (E:)</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-frame" checked /> Frame Number (F:)</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-group" /> Group</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-color" /> Color</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-license" /> License Number</label>
+              <label class="bc-chk-item"><input type="checkbox" id="chk-bc-township" /> Township</label>
+            </div>
+          </div>
+
+          <div class="bc-queue-box">
+            <div class="bc-queue-header">
+              <div class="bc-queue-title-wrap">
+                <span class="bc-queue-title">Print Layout Queue:</span>
+                <span id="bc-queue-stats" class="bc-stats-pill">Total Items: 0 | Total Labels: 0</span>
+              </div>
+              <div class="bc-queue-actions">
+                <button type="button" id="btn-clear-bc-queue" class="btn btn-danger-solid">Clear Queue</button>
+                <button type="button" id="btn-print-bc-queue" class="btn btn-success-solid">Print</button>
+              </div>
+            </div>
+
+            <hr class="bc-divider" />
+
+            <div id="bc-queue-empty" class="bc-empty-state">
+              <p>အပေါ်ရှိ Item Code / Name<br />အကွက်ကို နှိပ်၍ ထုတ်လို<br />သော Barcode များကို<br />ရွေးချယ်ထည့်သွင်းပါ။</p>
+            </div>
+
+            <div id="bc-queue-preview-grid" class="bc-preview-grid hidden"></div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW B: PDA / PHONE STOCK COUNT RECONCILIATION -->
+        <div id="barcode-count-view" class="hidden">
+          <div class="card">
+            <h4>📱 Physical Stock Count Scanner (PDA / Phone Camera)</h4>
+            <div class="grid-form">
+              <div class="form-group">
+                <label>1. Select Location Being Counted *</label>
+                <select id="count-target-location">
+                  <option value="HO Warehouse">HO Warehouse</option>
+                  <option value="Showroom">Showroom</option>
+                  <option value="U Myo Store">U Myo Store</option>
+                </select>
+              </div>
+              <div class="form-group" style="grid-column: span 2;">
+                <label>2. Scan Barcode (Item Code / Engine No / Frame No) *</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <input type="text" id="pda-scan-input" placeholder="Click here & scan with PDA Barcode Scanner (or type & Enter)..." style="flex: 1; min-width: 220px;" />
+                  <button type="button" id="btn-manual-scan-add" class="btn btn-primary">＋ Scan</button>
+                  <button type="button" id="btn-toggle-cam" class="btn btn-success">📷 Camera Scan</button>
+                </div>
+                <small id="scan-feedback" class="char-hint">Ready for PDA Scanner or Phone Camera</small>
+              </div>
+            </div>
+
+            <div id="camera-reader-box" class="hidden" style="margin-top: 14px; max-width: 420px;">
+              <div id="qr-reader" style="width: 100%; border-radius: 8px; overflow: hidden;"></div>
+              <button type="button" id="btn-stop-cam" class="btn btn-danger btn-sm" style="margin-top: 8px;">Stop Camera</button>
+            </div>
+          </div>
+
+          <div class="summary-cards">
+            <div class="stat-card">
+              <span class="stat-label">System Expected (<span id="lbl-count-loc">HO Warehouse</span>)</span>
+              <h2 id="cnt-expected">0</h2>
+            </div>
+            <div class="stat-card" style="border-left-color: #15803d;">
+              <span class="stat-label">✅ Matched (Found)</span>
+              <h2 id="cnt-matched" style="color: #15803d;">0</h2>
+            </div>
+            <div class="stat-card" style="border-left-color: #b45309;">
+              <span class="stat-label">⚠️ Missing (Not Scanned)</span>
+              <h2 id="cnt-missing" style="color: #b45309;">0</h2>
+            </div>
+            <div class="stat-card" style="border-left-color: #b91c1c;">
+              <span class="stat-label">🔄 Wrong Loc / ❌ Unknown</span>
+              <h2 id="cnt-discrepancy" style="color: #b91c1c;">0</h2>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-toolbar">
+              <h4>Stock Count Reconciliation Result</h4>
+              <div class="toolbar-right">
+                <select id="filter-reconcile-status" class="search-input" style="width: 190px;">
+                  <option value="ALL">Show All Items</option>
+                  <option value="Missing">⚠️ Missing Only</option>
+                  <option value="Matched">✅ Matched Only</option>
+                  <option value="Wrong Location">🔄 Wrong Location</option>
+                  <option value="Unknown / Sold">❌ Unknown / Sold</option>
+                </select>
+                <button type="button" id="btn-reset-count" class="btn btn-secondary btn-sm">🔄 Reset Count</button>
+                <button type="button" id="btn-export-count" class="btn btn-primary btn-sm">📤 Export Count Report</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Check Status</th>
+                    <th>Scanned / Item Code</th>
+                    <th>Model</th>
+                    <th>Color</th>
+                    <th>Engine No</th>
+                    <th>Frame No</th>
+                    <th>System Location</th>
+                  </tr>
+                </thead>
+                <tbody id="reconcile-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: USER MANAGEMENT (FINANCE ONLY) -->
+      <section id="tab-users" class="tab-content hidden finance-only">
+        <div class="card">
+          <h4 id="user-form-title">အသုံးပြုသူ အကောင့်အသစ် ထည့်သွင်းရန် (Add New User)</h4>
+          <form id="user-manage-form" class="user-form-grid">
+            <input type="hidden" id="um-edit-id" />
+            <div class="form-group">
+              <label>Username *</label>
+              <input type="text" id="um-username" placeholder="e.g. taker2" required />
+            </div>
+            <div class="form-group">
+              <label>Password *</label>
+              <input type="text" id="um-password" placeholder="e.g. 2222" required />
+            </div>
+            <div class="form-group">
+              <label>User Level (Role) *</label>
+              <select id="um-role" required>
+                <option value="finance">Finance (Full Access)</option>
+                <option value="warehouse">Warehouse (Purchase without Price, Transfer, Stock)</option>
+                <option value="salesman">Salesman (Mobile App UI - Sales Only)</option>
+                <option value="taker">Stock Taker (Mobile App UI - Scan Only)</option>
+              </select>
+            </div>
+            <div class="form-actions full-span" style="display: flex; gap: 10px;">
+              <button type="submit" id="btn-save-user" class="btn btn-primary">Save User</button>
+              <button type="button" id="btn-cancel-user-edit" class="btn btn-secondary hidden">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Username</th>
+                  <th>Password</th>
+                  <th>User Level (Role)</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="user-list-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- PRINTABLE BARCODE SHEET (VISIBLE ONLY WHEN PRINTING) -->
+  <div id="print-sheet-area" class="print-only"></div>
+
+  <!-- EDIT MOTORCYCLE MODAL (FINANCE ONLY) -->
+  <div id="edit-modal" class="modal-backdrop hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h4>✏️ Edit Master Record (Duplicate Checked)</h4>
+        <button type="button" id="close-edit-modal" class="btn-close">✕</button>
+      </div>
+      <form id="edit-form" class="grid-form">
+        <input type="hidden" id="edit-doc-id" />
+        <div class="form-group">
+          <label>Date (DD/MM/YY) *</label>
+          <input type="text" id="edit-date" placeholder="DD/MM/YY" required />
+        </div>
+        <div class="form-group">
+          <label>Item Code (9 Chars Exact) *</label>
+          <input type="text" id="edit-item-code" maxlength="9" required />
+        </div>
+        <div class="form-group">
+          <label>Group *</label>
+          <input type="text" id="edit-group" required />
+        </div>
+        <div class="form-group">
+          <label>Model *</label>
+          <input type="text" id="edit-model" required />
+        </div>
+        <div class="form-group">
+          <label>Engine No *</label>
+          <input type="text" id="edit-engine-no" required />
+        </div>
+        <div class="form-group">
+          <label>Frame No *</label>
+          <input type="text" id="edit-frame-no" required />
+        </div>
+        <div class="form-group">
+          <label>Color *</label>
+          <input type="text" id="edit-color" required />
+        </div>
+        <div class="form-group">
+          <label>License No</label>
+          <input type="text" id="edit-license-no" />
+        </div>
+        <div class="form-group">
+          <label>Township</label>
+          <input type="text" id="edit-township" />
+        </div>
+        <div class="form-group">
+          <label>Purchase Price (MMK)</label>
+          <input type="number" id="edit-purchase-price" min="0" step="1" value="0" />
+        </div>
+        <div class="form-group">
+          <label>Supplier Note</label>
+          <input type="text" id="edit-supplier-note" />
+        </div>
+        <div class="form-actions full-span" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" id="cancel-edit-btn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">💾 Update & Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
